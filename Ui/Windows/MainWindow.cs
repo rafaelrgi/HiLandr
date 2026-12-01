@@ -1,0 +1,337 @@
+using Gtk;
+using HiLandr.Core;
+using HiLandr.Core.Services;
+using HiLandr.Ui.Components;
+using HiLandr.Ui.Dialogs;
+
+namespace HiLandr.Ui.Windows;
+
+/// <summary>
+/// Main application window: folder selection, scan progress and duplicate results.
+/// </summary>
+public sealed class MainWindow : ApplicationWindow
+{
+    private readonly Stack _stack;
+    private readonly Entry _folderEntry;
+    private readonly ProgressBox _progressBox;
+    private readonly Label _resultStatsLabel;
+    private readonly ListBox _resultsListBox;
+    private Button? _browseButton;
+    private Button? _goButton;
+    private CancellationTokenSource? _scanCancelToken;
+
+    private const string PageSelect = "select";
+    private const string PageScanning = "scanning";
+    private const string PageResults = "results";
+
+    private int _killed = 0;
+    private long _saved = 0;
+
+    public MainWindow(Application app)
+    {
+        Application = app;
+        Title = "HiLandr — There can be only one";
+        SetDefaultSize(UiConstants.MainWindowWidth, UiConstants.CompactWindowHeight);
+
+        _stack = new Stack
+        {
+            TransitionType = StackTransitionType.Crossfade,
+            TransitionDuration = 150
+        };
+
+        // Build the three pages
+        _folderEntry = new Entry { Hexpand = true, PlaceholderText = "Select a folder" };
+        _resultStatsLabel = Label.New($"{_killed} dups deleted \t\t {_saved} bytes saved!");
+        _resultsListBox = new ListBox
+        {
+            SelectionMode = SelectionMode.Single
+        };
+        _resultsListBox.OnRowActivated += (_, args) =>
+        {
+            if (args.Row is DuplicateGroupRow row)
+                OpenKeepFileDialog(row.Group, row);
+        };
+
+        _progressBox = new(this, "Scanning...", "0 files scanned\n0 dups found");
+        _progressBox.CancelRequested += CancelScan;
+
+        _stack.AddNamed(BuildSelectPage(), PageSelect);
+        _stack.AddNamed(_progressBox, PageScanning);
+        _stack.AddNamed(BuildResultsPage(), PageResults);
+
+        OnShow += (_, _) => { _browseButton?.GrabFocus(); };
+
+        _stack.VisibleChildName = PageSelect;
+        SetChild(_stack);
+    }
+
+    private void OpenKeepFileDialog(DuplicateGroup group, DuplicateGroupRow row)
+    {
+        var dialog = new KeepFileDialog(this, group);
+        dialog.Resolved += result =>
+        {
+            if (result.Failed > 0)
+            {
+                MessageBox.Alert(
+                    this,
+                    "Delete failed",
+                    $"{result.Failed} file(s) could not be deleted");
+            }
+
+            if (result.Deleted <= 0)
+                return;
+
+            _killed += result.Deleted;
+            _saved += result.Deleted * group.SizeBytes;
+
+            _resultStatsLabel.TooltipText = FileUtils.FormatSizeInBytes(_saved);
+            _resultStatsLabel.SetText($"{_killed} dups deleted \t\t {FileUtils.FormatSize(_saved)} saved!");
+
+            _resultsListBox.Remove(row);
+        };
+
+        dialog.Present();
+    }
+
+    private Box BuildSelectPage()
+    {
+        var root = CreatePageContainer();
+
+        var title = new Label
+        {
+            Label_ = "<b>Select a directory to scan</b>",
+            UseMarkup = true,
+            Xalign = 0
+        };
+
+        _browseButton = Button.NewWithLabel("...");
+        _browseButton.OnClicked += BrowseButtonOnClicked;
+
+        _goButton = Button.NewWithLabel("GO");
+        _goButton.OnClicked += GoButtonOnClicked;
+
+        var row = Box.New(Orientation.Horizontal, UiConstants.SelectRowSpacing);
+        row.Append(_folderEntry);
+        row.Append(_browseButton);
+        row.Append(_goButton);
+
+        root.Append(title);
+        root.Append(row);
+        return root;
+    }
+
+    private static void RunOnUiThread(Action action)
+    {
+        GLib.Functions.IdleAdd(0, () =>
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                _ = Console.Error.WriteLineAsync($"Error in UI callback: {ex}");
+            }
+            return false;
+        });
+    }
+
+    private void GoButtonOnClicked(Button button, EventArgs eventArgs)
+    {
+        _scanCancelToken?.Cancel();
+
+        var cts = new CancellationTokenSource();
+        _scanCancelToken = cts;
+
+        var folder = _folderEntry.GetText().Trim();
+        _goButton?.Sensitive = false;
+
+        StartScanUi(folder);
+
+        _ = Task.Run(() =>
+        {
+            var reporter = new Progress<ScanProgress>(p =>
+            {
+                if (cts.IsCancellationRequested) return;
+                RunOnUiThread(() =>
+                {
+                    if (!ReferenceEquals(_scanCancelToken, cts) || cts.IsCancellationRequested)
+                        return;
+
+                    UpdateScanProgress(p.CurrentFolder, p.Step,
+                        p.ScannedFiles, p.DupsFound, p.TotalFilesEstimate);
+                });
+            });
+
+            try
+            {
+                var scanResult = DuplicateScannerService.Scan(folder, reporter, cts.Token);
+                if (cts.IsCancellationRequested || !ReferenceEquals(_scanCancelToken, cts))
+                    return;
+
+                if (!scanResult.Success)
+                {
+                    RunOnUiThread(() =>
+                    {
+                        if (!ReferenceEquals(_scanCancelToken, cts)) return;
+                        _progressBox.Finish();
+                        _stack.VisibleChildName = PageSelect;
+                        MessageBox.Alert(this, "Scan failed", scanResult.ErrorMessage ?? "Unknown error");
+                    });
+                    return;
+                }
+
+                RunOnUiThread(() =>
+                {
+                    if (!ReferenceEquals(_scanCancelToken, cts)) return;
+                    _progressBox.Finish();
+                    ShowResults(scanResult.Value!);
+                });
+            }
+            catch (OperationCanceledException)
+            {
+                // The scan was cancelled.
+            }
+            finally
+            {
+                RunOnUiThread(() =>
+                {
+                    if (ReferenceEquals(_scanCancelToken, cts))
+                    {
+                        _scanCancelToken = null;
+                        if (_goButton is not null)
+                            _goButton.Sensitive = true;
+                    }
+                    cts.Dispose();
+                });
+            }
+        }, cts.Token);
+    }
+
+    private async void BrowseButtonOnClicked(Button button, EventArgs eventArgs)
+    {
+        try
+        {
+            var result = await PickFolderAsync();
+            if (!result.Success)
+                return; // The user cancelled or closed the folder dialog.
+
+            _folderEntry.SetText(result.Value!);
+            _goButton?.GrabFocus();
+
+        }
+        catch (Exception e)
+        {
+            MessageBox.Alert(this, "Error", e.Message);
+        }
+    }
+
+    private async Task<Result<string>> PickFolderAsync()
+    {
+        try
+        {
+            var dialog = FileDialog.New();
+            dialog.Title = "Select a directory to scan";
+
+            var folder = await dialog.SelectFolderAsync(this);
+            var path = folder?.GetPath();
+
+            return string.IsNullOrWhiteSpace(path)
+                ? Result<string>.Fail("No folder was selected")
+                : Result<string>.Ok(path);
+        }
+        catch (Exception ex)
+        {
+            return Result<string>.Fail(
+                string.IsNullOrWhiteSpace(ex.Message) ? "Could not select a folder" : ex.Message);
+        }
+    }
+
+    private Box BuildResultsPage()
+    {
+        var root = CreatePageContainer(Align.Start);
+
+        var topBar = Box.New(Orientation.Horizontal, UiConstants.ContentSpacing);
+        var backButton = Button.NewWithLabel("   ←    "); //← Back
+        backButton.OnClicked += (_, _) =>
+        {
+            HeightRequest = UiConstants.CompactWindowHeight;
+            GetDefaultSize(out var w, out var _);
+            SetDefaultSize(w, UiConstants.CompactWindowHeight);
+            _stack.VisibleChildName = PageSelect;
+            SetDefaultWidget(_browseButton);
+        };
+
+        var header = new Label
+        {
+            Label_ = " \t\t <b>Duplicate files found</b> (click to delete duplicates)",
+            UseMarkup = true,
+            Xalign = 0,
+            Hexpand = true
+        };
+
+        topBar.Append(backButton);
+        topBar.Append(header);
+
+        root.Append(topBar);
+        root.Append(_resultStatsLabel);
+        root.Append(_resultsListBox);
+        return root;
+    }
+
+    private void CancelScan()
+    {
+        var cts = _scanCancelToken;
+        if (cts is null)
+            return;
+
+        RunOnUiThread(() =>
+        {
+            if (!ReferenceEquals(_scanCancelToken, cts))
+                return;
+
+            _progressBox.Finish();
+            _stack.VisibleChildName = PageSelect;
+        });
+
+        cts.Cancel();
+    }
+
+    private void StartScanUi(string folder)
+    {
+        _progressBox.Reset($"Scanning folder {folder}...", "0 files scanned\n0 dups found");
+        _stack.VisibleChildName = PageScanning;
+    }
+
+    private void UpdateScanProgress(string currentFolder, int step, int scanned, int dupsFound, int total)
+    {
+        var fraction = total > 0 ? (double)scanned / total : 0;
+        var header = $"Scanning {currentFolder} \t\t [Step {step}/2]...";
+        var footer = $"\nFiles \t Scanned: {scanned} \t\t Duplicates: {dupsFound} \t\t Total:{total}";
+        _progressBox.Update(fraction, header, footer);
+    }
+
+    private void ShowResults(IReadOnlyList<DuplicateGroup> results)
+    {
+        HeightRequest = UiConstants.ResultsWindowHeight;
+        // Clear previous items
+        while (_resultsListBox.GetFirstChild() is { } child)
+            _resultsListBox.Remove(child);
+
+        foreach (var item in results)
+            _resultsListBox.Append(new DuplicateGroupRow(item));
+
+        _stack.VisibleChildName = PageResults;
+    }
+
+    private static Box CreatePageContainer(Align valign = Align.Center)
+    {
+        var box = Box.New(Orientation.Vertical, UiConstants.ContentSpacing);
+        box.Valign = valign;
+        box.MarginTop = UiConstants.PageMargin;
+        box.MarginBottom = UiConstants.PageMargin;
+        box.MarginStart = UiConstants.PageMargin;
+        box.MarginEnd = UiConstants.PageMargin;
+        return box;
+    }
+}
