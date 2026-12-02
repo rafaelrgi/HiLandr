@@ -132,6 +132,7 @@ public sealed class MainWindow : ApplicationWindow
             {
                 _ = Console.Error.WriteLineAsync($"Error in UI callback: {ex}");
             }
+
             return false;
         });
     }
@@ -202,6 +203,7 @@ public sealed class MainWindow : ApplicationWindow
                         if (_goButton is not null)
                             _goButton.Sensitive = true;
                     }
+
                     cts.Dispose();
                 });
             }
@@ -218,7 +220,6 @@ public sealed class MainWindow : ApplicationWindow
 
             _folderEntry.SetText(result.Value!);
             _goButton?.GrabFocus();
-
         }
         catch (Exception e)
         {
@@ -249,7 +250,7 @@ public sealed class MainWindow : ApplicationWindow
 
     private Box BuildResultsPage()
     {
-        var root = CreatePageContainer(Align.Start);
+        var root = CreatePageContainer(Align.Fill);
 
         var topBar = Box.New(Orientation.Horizontal, UiConstants.ContentSpacing);
         var backButton = Button.NewWithLabel("   ←    "); //← Back
@@ -273,9 +274,18 @@ public sealed class MainWindow : ApplicationWindow
         topBar.Append(backButton);
         topBar.Append(header);
 
+        var resultsScroll = new ScrolledWindow
+        {
+            Vexpand = true,
+            Hexpand = true,
+            VscrollbarPolicy = PolicyType.Automatic,
+            HscrollbarPolicy = PolicyType.Never,
+            Child = _resultsListBox
+        };
+
         root.Append(topBar);
         root.Append(_resultStatsLabel);
-        root.Append(_resultsListBox);
+        root.Append(resultsScroll);
         return root;
     }
 
