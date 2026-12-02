@@ -51,7 +51,14 @@ public abstract class DuplicateScannerService
         List<string> allFiles;
         try
         {
-            allFiles = Directory.EnumerateFiles(rootFolder, "*", SearchOption.AllDirectories).ToList();
+            var options = new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                IgnoreInaccessible = true,
+                AttributesToSkip = FileAttributes.Hidden | FileAttributes.System
+            };
+
+            allFiles = [.. Directory.EnumerateFiles(rootFolder, "*", options)];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -76,10 +83,15 @@ public abstract class DuplicateScannerService
                     list = [];
                     bySize[len] = list;
                 }
+
                 list.Add(file);
             }
-            catch (UnauthorizedAccessException) { }
-            catch (IOException) { }
+            catch (UnauthorizedAccessException)
+            {
+            }
+            catch (IOException)
+            {
+            }
 
             if (scanned % 7 == 0 || scanned == total)
             {
@@ -90,6 +102,7 @@ public abstract class DuplicateScannerService
                     total,
                     0));
             }
+
             UiUtils.Delay(512);
         }
 
@@ -114,10 +127,15 @@ public abstract class DuplicateScannerService
                         sameHash = [];
                         byHash[hash] = sameHash;
                     }
+
                     sameHash.Add(path);
                 }
-                catch (UnauthorizedAccessException) { }
-                catch (IOException) { }
+                catch (UnauthorizedAccessException)
+                {
+                }
+                catch (IOException)
+                {
+                }
             }
 
             foreach (var (hash, dupFiles) in byHash)
@@ -134,6 +152,7 @@ public abstract class DuplicateScannerService
                         total,
                         dupsCount));
                 }
+
                 UiUtils.Delay(512);
             }
         }
