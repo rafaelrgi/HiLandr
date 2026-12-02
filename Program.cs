@@ -1,4 +1,5 @@
 ﻿using Gtk;
+using HiLandr.Ui;
 using HiLandr.Ui.Windows;
 using ApplicationFlags = Gio.ApplicationFlags;
 
@@ -12,6 +13,7 @@ app.OnActivate += (sender, _) =>
     if (sender is not Application gtkApp)
         return;
 
+    UiUtils.InstallScrollbarSliderWorkaround();
     window ??= new MainWindow(gtkApp);
     window.Present();
 };

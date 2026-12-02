@@ -63,4 +63,25 @@ public static class UiUtils
     {
         Thread.Sleep(ms);
     }
+
+    /// <summary>
+    /// Silences the GTK warning about a scrollbar slider reporting a negative minimum size.
+    /// </summary>
+    /// <remarks>
+    /// Some themes (Breeze, for example) give the scrollbar slider negative margins larger than its minimum size, so GTK logs
+    /// <c>GtkGizmo (slider) reported min width -2, but sizes must be >= 0</c> when a scrollbar is first measured.
+    /// Must be called after GTK is initialized (e.g. from <c>Application.OnActivate</c>).
+    /// </remarks>
+    public static void InstallScrollbarSliderWorkaround()
+    {
+        var provider = CssProvider.New();
+        provider.LoadFromString(
+            """
+            scrollbar.vertical slider { min-width: 8px; }
+            scrollbar.horizontal slider { min-height: 8px; }
+            """);
+
+        // 600 is GTK_STYLE_PROVIDER_PRIORITY_APPLICATION: overrides the theme, keeps user CSS on top.
+        StyleContext.AddProviderForDisplay(Gdk.Display.GetDefault()!, provider, 600);
+    }
 }
