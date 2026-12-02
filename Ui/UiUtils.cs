@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Gtk;
 
 namespace HiLandr.Ui;
@@ -55,5 +56,11 @@ public static class UiUtils
             AddEscShortcut(parent, button);
         button.OnClicked += cancelButtonOnClicked;
         return button;
+    }
+
+    [Conditional("_DELAY_")]
+    public static void Delay(int ms)
+    {
+        Thread.Sleep(ms);
     }
 }

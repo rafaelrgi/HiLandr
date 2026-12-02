@@ -217,10 +217,9 @@ public sealed class KeepFileDialog : Window
                 _ = Console.Error.WriteLineAsync($"Error deleting '{path}': {result.ErrorMessage}");
             }
 
-            progress.Report(new DeleteProgress(
-                i + 1, paths.Length, Path.GetFileName(path), deleted, failed));
+            progress.Report(new DeleteProgress(i + 1, paths.Length, Path.GetFileName(path), deleted, failed));
 
-            Thread.Sleep(1024); //TODO: temp
+            UiUtils.Delay(512);
         }
 
         return new KeepResult(deleted, failed);

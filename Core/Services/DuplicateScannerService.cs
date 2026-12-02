@@ -1,5 +1,5 @@
 using System.Security.Cryptography;
-using HiLandr.Core;
+using HiLandr.Ui;
 
 namespace HiLandr.Core.Services;
 
@@ -21,10 +21,8 @@ public sealed record ScanProgress(
 /// <summary>
 /// Finds duplicate files by grouping them by size and then comparing SHA-256 hashes.
 /// </summary>
-public sealed class DuplicateScannerService
+public abstract class DuplicateScannerService
 {
-    private const int ScanDelay = 512; //TODO: temp
-
     /// <summary>
     /// Scans <paramref name="rootFolder"/> recursively and returns the duplicate groups found.
     /// Files that cannot be read are skipped.
@@ -83,7 +81,7 @@ public sealed class DuplicateScannerService
             catch (UnauthorizedAccessException) { }
             catch (IOException) { }
 
-            //TODO: if (scanned % 7 == 0 || scanned == total)
+            if (scanned % 7 == 0 || scanned == total)
             {
                 progress?.Report(new ScanProgress(
                     Path.GetDirectoryName(file) ?? rootFolder,
@@ -92,7 +90,7 @@ public sealed class DuplicateScannerService
                     total,
                     0));
             }
-            Thread.Sleep(ScanDelay);  //TODO: temp
+            UiUtils.Delay(512);
         }
 
         // Calc SHA-256 only where dups found
@@ -136,7 +134,7 @@ public sealed class DuplicateScannerService
                         total,
                         dupsCount));
                 }
-                Thread.Sleep(ScanDelay);  //TODO: temp
+                UiUtils.Delay(512);
             }
         }
 

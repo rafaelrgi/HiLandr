@@ -23,4 +23,8 @@
     <Folder Include="Ui\" />
   </ItemGroup>
 
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+<!--    <DefineConstants>$(DefineConstants);_DELAY_</DefineConstants>-->
+  </PropertyGroup>
+
 </Project>
