@@ -43,7 +43,7 @@ public sealed class DuplicateGroupRow : ListBoxRow
         return badgeLabel;
     }
 
-    private static Box CreateTitleBox(string path)
+    private Box CreateTitleBox(string path)
     {
         var fileName = Path.GetFileName(path);
 
@@ -57,7 +57,7 @@ public sealed class DuplicateGroupRow : ListBoxRow
         nameLabel.Ellipsize = Pango.EllipsizeMode.Middle;
         nameLabel.TooltipText = path;
 
-        var captionLabel = Label.New("duplicates");
+        var captionLabel = Label.New($"{Group.Files.Count-1} duplicates");
         captionLabel.AddCssClass("dim-label");
         titleBox.Append(nameLabel);
         titleBox.Append(captionLabel);
