@@ -159,8 +159,7 @@ public sealed class MainWindow : ApplicationWindow
                     if (!ReferenceEquals(_scanCancelToken, cts) || cts.IsCancellationRequested)
                         return;
 
-                    UpdateScanProgress(p.CurrentFolder, p.Step,
-                        p.ScannedFiles, p.DupsFound, p.TotalFilesEstimate);
+                    UpdateScanProgress(p.CurrentFolder, p.Step, p.ScannedFiles, p.DupsFound, p.TotalFilesEstimate);
                 });
             });
 
@@ -315,7 +314,7 @@ public sealed class MainWindow : ApplicationWindow
 
     private void UpdateScanProgress(string currentFolder, int step, int scanned, int dupsFound, int total)
     {
-        var fraction = total > 0 ? (double)scanned / total : 0;
+        var fraction = total > 0 ? (double)scanned / total: 0;
         var header = $"Scanning {currentFolder} \t\t [Step {step}/2]...";
         var footer = $"\nFiles \t Scanned: {scanned} \t\t Duplicates: {dupsFound} \t\t Total:{total}";
         _progressBox.Update(fraction, header, footer);

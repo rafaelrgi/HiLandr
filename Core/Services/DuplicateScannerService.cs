@@ -98,7 +98,7 @@ public abstract class DuplicateScannerService
                 progress?.Report(new ScanProgress(
                     Path.GetDirectoryName(file) ?? rootFolder,
                     1,
-                    scanned,
+                    scanned / 2, // progress completes only when the 2nd step finishes
                     total,
                     0));
             }
@@ -112,6 +112,17 @@ public abstract class DuplicateScannerService
 
         foreach (var (size, candidates) in bySize)
         {
+            if (scanned % 7 == 0 || scanned == total)
+            {
+                progress?.Report(new ScanProgress(
+                    Path.GetDirectoryName(candidates[0]) ?? "Comparing files...",
+                    2,
+                    scanned / 2, // progress completes only when the 2nd step finishes
+                    total,
+                    0));
+            }
+            scanned++;
+
             if (candidates.Count < 2)
                 continue;
 

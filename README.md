@@ -133,7 +133,6 @@ dotnet publish -c Release -r linux-x64
 
 ## Limitations
 
-- The scan and deletion loops currently include simulated delays marked with `TODO` in the source, so progress is easy to observe in a demo.
 - No automated test suite yet; validation is manual through the GTK interface.
 - No special handling for symlinks or hard links; paths are treated as regular files.
 - Linux only, since the UI is GTK 4 through GirCore.
