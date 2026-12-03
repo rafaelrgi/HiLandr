@@ -76,13 +76,18 @@ public sealed class KeepFileDialog : Window
         var actions = Box.New(Orientation.Horizontal, UiConstants.ActionBarSpacing);
         actions.Halign = Align.End;
 
+        var openBtn = Button.NewWithLabel(" Open selected ");
+        openBtn.MarginEnd = 64;
+        openBtn.OnClicked += OpenFileButtonOnClicked;
+
         var cancelBtn = UiUtils.CreateCancelButton(this, CancelButtonOnClicked);
         SetDefaultWidget(cancelBtn);
 
-        var confirmBtn = Button.NewWithLabel("Kill duplicates");
+        var confirmBtn = Button.NewWithLabel(" Kill duplicates ");
         confirmBtn.MarginEnd = UiConstants.ConfirmButtonMarginEnd;
         confirmBtn.OnClicked += ConfirmButtonOnClicked;
 
+        actions.Append(openBtn);
         actions.Append(cancelBtn);
         actions.Append(confirmBtn);
         OnShow += (_, _) => cancelBtn.GrabFocus();
@@ -101,6 +106,17 @@ public sealed class KeepFileDialog : Window
         }
 
         Close();
+    }
+
+    private void OpenFileButtonOnClicked(Button sender, EventArgs args)
+    {
+        var selected = _checks.Find(c => c.Option.Active);
+        if (string.IsNullOrWhiteSpace(selected.Path))
+            return;
+
+        var uri = Gio.Functions.FileNewForPath(selected.Path).GetUri();
+        var context = Gdk.Display.GetDefault()?.GetAppLaunchContext();
+        Gio.Functions.AppInfoLaunchDefaultForUri(uri, context!);
     }
 
     private void CancelDelete() => _deleteCts?.Cancel();
