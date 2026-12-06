@@ -52,7 +52,7 @@ public sealed class MainWindow : ApplicationWindow
                 OpenKeepFileDialog(row.Group, row);
         };
 
-        _progressBox = new(this, "Scanning...", "0 files scanned\n0 dups found");
+        _progressBox = new ProgressBox(this, "Scanning...", "0 files scanned\n0 dups found");
         _progressBox.CancelRequested += CancelScan;
 
         _stack.AddNamed(BuildSelectPage(), PageSelect);
@@ -88,9 +88,20 @@ public sealed class MainWindow : ApplicationWindow
             _resultStatsLabel.SetText($"{_killed} dups deleted \t\t {FileUtils.FormatSize(_saved)} saved!");
 
             _resultsListBox.Remove(row);
+
+            SelectFirstResult();
         };
 
         dialog.Present();
+    }
+
+    private void SelectFirstResult()
+    {
+        var row1 = _resultsListBox.GetRowAtIndex(0);
+        if (row1 == null)
+            return;
+        _resultsListBox.SelectRow(row1);
+        row1.GrabFocus();
     }
 
     private Box BuildSelectPage()
@@ -331,6 +342,7 @@ public sealed class MainWindow : ApplicationWindow
             _resultsListBox.Append(new DuplicateGroupRow(item));
 
         _stack.VisibleChildName = PageResults;
+        SelectFirstResult();
     }
 
     private static Box CreatePageContainer(Align valign = Align.Center)
