@@ -18,11 +18,6 @@
     <PackageReference Include="GirCore.Gtk-4.0" Version="0.8.1" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Folder Include="Core\" />
-    <Folder Include="Ui\" />
-  </ItemGroup>
-
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
 <!--    <DefineConstants>$(DefineConstants);_DELAY_</DefineConstants>-->
   </PropertyGroup>

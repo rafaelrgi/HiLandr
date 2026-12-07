@@ -58,12 +58,6 @@ public static class UiUtils
         return button;
     }
 
-    [Conditional("_DELAY_")]
-    public static void Delay(int ms)
-    {
-        Thread.Sleep(ms);
-    }
-
     /// <summary>
     /// Silences the GTK warning about a scrollbar slider reporting a negative minimum size.
     /// </summary>

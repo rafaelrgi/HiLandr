@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using HiLandr.Ui;
 
 namespace HiLandr.Core.Services;
 
@@ -103,7 +102,7 @@ public abstract class DuplicateScannerService
                     0));
             }
 
-            UiUtils.Delay(512);
+            Utils.Delay(512);
         }
 
         // Calc SHA-256 only where dups found
@@ -164,7 +163,7 @@ public abstract class DuplicateScannerService
                         dupsCount));
                 }
 
-                UiUtils.Delay(512);
+                Utils.Delay(512);
             }
         }
 

@@ -16,6 +16,7 @@ public sealed class MainWindow : ApplicationWindow
     private readonly ProgressBox _progressBox;
     private readonly Label _resultStatsLabel;
     private readonly ListBox _resultsListBox;
+    private readonly TotalsService _totalsService = new();
     private Button? _browseButton;
     private Button? _goButton;
     private CancellationTokenSource? _scanCancelToken;
@@ -23,9 +24,6 @@ public sealed class MainWindow : ApplicationWindow
     private const string PageSelect = "select";
     private const string PageScanning = "scanning";
     private const string PageResults = "results";
-
-    private int _killed = 0;
-    private long _saved = 0;
 
     public MainWindow(Application app)
     {
@@ -41,7 +39,7 @@ public sealed class MainWindow : ApplicationWindow
 
         // Build the three pages
         _folderEntry = new Entry { Hexpand = true, PlaceholderText = "Select a folder" };
-        _resultStatsLabel = Label.New($"{_killed} dups deleted \t\t {_saved} bytes saved!");
+        _resultStatsLabel = Label.New(FormatTotals());
         _resultsListBox = new ListBox
         {
             SelectionMode = SelectionMode.Single
@@ -81,19 +79,23 @@ public sealed class MainWindow : ApplicationWindow
             if (result.Deleted <= 0)
                 return;
 
-            _killed += result.Deleted;
-            _saved += result.Deleted * group.SizeBytes;
-
-            _resultStatsLabel.TooltipText = FileUtils.FormatSizeInBytes(_saved);
-            _resultStatsLabel.SetText($"{_killed} dups deleted \t\t {FileUtils.FormatSize(_saved)} saved!");
-
+            _totalsService.Add(result, group.SizeBytes);
+            UpdateTotalsLabel();
             _resultsListBox.Remove(row);
-
             SelectFirstResult();
         };
 
         dialog.Present();
     }
+
+    private void UpdateTotalsLabel()
+    {
+        _resultStatsLabel.TooltipText = FileUtils.FormatSizeInBytes(_totalsService.SavedBytes);
+        _resultStatsLabel.SetText(FormatTotals());
+    }
+
+    private string FormatTotals() =>
+        $"{_totalsService.DeletedFiles} dups deleted \t\t {FileUtils.FormatSize(_totalsService.SavedBytes)} saved!";
 
     private void SelectFirstResult()
     {
@@ -150,75 +152,85 @@ public sealed class MainWindow : ApplicationWindow
 
     private void GoButtonOnClicked(Button button, EventArgs eventArgs)
     {
+        var folder = _folderEntry.GetText().Trim();
+        StartScan(folder);
+    }
+
+    private void StartScan(string folder)
+    {
         _scanCancelToken?.Cancel();
 
         var cts = new CancellationTokenSource();
         _scanCancelToken = cts;
-
-        var folder = _folderEntry.GetText().Trim();
-        _goButton?.Sensitive = false;
-
+        _goButton!.Sensitive = false;
         StartScanUi(folder);
 
-        _ = Task.Run(() =>
+        _ = Task.Run(() => RunScan(folder, cts), cts.Token);
+    }
+
+    private void RunScan(string folder, CancellationTokenSource cts)
+    {
+        var reporter = CreateScanProgressReporter(cts);
+
+        try
         {
-            var reporter = new Progress<ScanProgress>(p =>
-            {
-                if (cts.IsCancellationRequested) return;
-                RunOnUiThread(() =>
-                {
-                    if (!ReferenceEquals(_scanCancelToken, cts) || cts.IsCancellationRequested)
-                        return;
+            var scanResult = DuplicateScannerService.Scan(folder, reporter, cts.Token);
+            if (cts.IsCancellationRequested || !IsCurrentScan(cts))
+                return;
 
-                    UpdateScanProgress(p.CurrentFolder, p.Step, p.ScannedFiles, p.DupsFound, p.TotalFilesEstimate);
-                });
-            });
-
-            try
+            RunOnUiThread(() =>
             {
-                var scanResult = DuplicateScannerService.Scan(folder, reporter, cts.Token);
-                if (cts.IsCancellationRequested || !ReferenceEquals(_scanCancelToken, cts))
+                if (!IsCurrentScan(cts))
                     return;
+
+                _progressBox.Finish();
 
                 if (!scanResult.Success)
                 {
-                    RunOnUiThread(() =>
-                    {
-                        if (!ReferenceEquals(_scanCancelToken, cts)) return;
-                        _progressBox.Finish();
-                        _stack.VisibleChildName = PageSelect;
-                        MessageBox.Alert(this, "Scan failed", scanResult.ErrorMessage ?? "Unknown error");
-                    });
+                    _stack.VisibleChildName = PageSelect;
+                    MessageBox.Alert(this, "Scan failed", scanResult.ErrorMessage ?? "Unknown error");
                     return;
                 }
 
-                RunOnUiThread(() =>
-                {
-                    if (!ReferenceEquals(_scanCancelToken, cts)) return;
-                    _progressBox.Finish();
-                    ShowResults(scanResult.Value!);
-                });
-            }
-            catch (OperationCanceledException)
+                ShowResults(scanResult.Value!);
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            // The scan was cancelled.
+        }
+        finally
+        {
+            RunOnUiThread(() =>
             {
-                // The scan was cancelled.
-            }
-            finally
-            {
-                RunOnUiThread(() =>
+                if (IsCurrentScan(cts))
                 {
-                    if (ReferenceEquals(_scanCancelToken, cts))
-                    {
-                        _scanCancelToken = null;
-                        if (_goButton is not null)
-                            _goButton.Sensitive = true;
-                    }
+                    _scanCancelToken = null;
+                    if (_goButton is not null)
+                        _goButton.Sensitive = true;
+                }
 
-                    cts.Dispose();
-                });
-            }
-        }, cts.Token);
+                cts.Dispose();
+            });
+        }
     }
+
+    private Progress<ScanProgress> CreateScanProgressReporter(CancellationTokenSource cts) =>
+        new(p =>
+        {
+            if (cts.IsCancellationRequested)
+                return;
+
+            RunOnUiThread(() =>
+            {
+                if (!IsCurrentScan(cts) || cts.IsCancellationRequested)
+                    return;
+
+                UpdateScanProgress(p.CurrentFolder, p.Step, p.ScannedFiles, p.DupsFound, p.TotalFilesEstimate);
+            });
+        });
+
+    private bool IsCurrentScan(CancellationTokenSource cts) => ReferenceEquals(_scanCancelToken, cts);
 
     private async void BrowseButtonOnClicked(Button button, EventArgs eventArgs)
     {
@@ -307,7 +319,7 @@ public sealed class MainWindow : ApplicationWindow
 
         RunOnUiThread(() =>
         {
-            if (!ReferenceEquals(_scanCancelToken, cts))
+            if (!IsCurrentScan(cts))
                 return;
 
             _progressBox.Finish();

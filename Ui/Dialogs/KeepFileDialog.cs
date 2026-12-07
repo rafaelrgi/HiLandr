@@ -10,19 +10,6 @@ namespace HiLandr.Ui.Dialogs;
 /// </summary>
 public sealed class KeepFileDialog : Window
 {
-    public sealed record KeepResult(
-        int Deleted,
-        int Failed
-    );
-
-    private sealed record DeleteProgress(
-        int Step,
-        int Total,
-        string FileName,
-        int Deleted,
-        int Failed
-    );
-
     public event Action<KeepResult>? Resolved;
 
     private const string PageSelect = "select";
@@ -121,43 +108,28 @@ public sealed class KeepFileDialog : Window
 
     private void CancelDelete() => _deleteCts?.Cancel();
 
-    private Result<string> ValidateKeepSelection()
-    {
-        if (_checks.Count < 2)
-            return Result<string>.Fail("At least two files are required.");
+    private string? GetSelectedPath() => _checks.Find(c => c.Option.Active).Path;
 
-        var keepPath = _checks.Find(c => c.Option.Active).Path;
-        if (string.IsNullOrWhiteSpace(keepPath))
-            return Result<string>.Fail("Select the file you want to keep.");
-
-        return File.Exists(keepPath)
-            ? Result<string>.Ok(keepPath)
-            : Result<string>.Fail($"The selected file no longer exists: '{keepPath}'");
-    }
+    private string[] GetAllPaths() => _checks.Select(c => c.Path).ToArray();
 
     private async Task OnConfirm(Button confirmBtn)
     {
-        var deletionStarted = false;
+        var keepPath = GetSelectedPath();
+        var files = GetAllPaths();
 
+        var validation = DuplicateResolutionService.ValidateKeepSelection(files, keepPath);
+        if (!validation.Success)
+        {
+            MessageBox.Alert(this, "Invalid selection", validation.ErrorMessage ?? "Invalid selection.");
+            return;
+        }
+
+        var deletionStarted = false;
         try
         {
-            var keepSelection = ValidateKeepSelection();
-            if (!keepSelection.Success)
-            {
-                MessageBox.Alert(this, "Invalid selection", keepSelection.ErrorMessage ?? "Invalid selection.");
-                return;
-            }
-
-            var keepPath = keepSelection.Value!;
-
             _busy = true;
             deletionStarted = true;
             confirmBtn.Sensitive = false;
-
-            var paths = _checks
-                .Select(c => c.Path)
-                .Where(p => p != keepPath)
-                .ToArray();
 
             _deleteCts = new CancellationTokenSource();
             var cts = _deleteCts;
@@ -173,7 +145,10 @@ public sealed class KeepFileDialog : Window
                     $"{p.FileName}\nDeleted: {p.Deleted} \t Failed: {p.Failed}");
             });
 
-            var result = await Task.Run(() => KillDuplicates(paths, reporter, cts.Token), cts.Token);
+            var result = await Task.Run
+            (
+                () => DuplicateResolutionService.DeleteOthers(files, validation.Value!, reporter, cts.Token), cts.Token
+            );
 
             try
             {
@@ -205,40 +180,6 @@ public sealed class KeepFileDialog : Window
                 Close();
             }
         }
-    }
-
-    private static KeepResult KillDuplicates(
-        string[] paths,
-        IProgress<DeleteProgress> progress,
-        CancellationToken token)
-    {
-        var deleted = 0;
-        var failed = 0;
-
-        for (var i = 0; i < paths.Length; i++)
-        {
-            if (token.IsCancellationRequested)
-                return new KeepResult(deleted, failed);
-
-            var path = paths[i];
-            if (!File.Exists(path))
-                continue;
-
-            var result = TrashService.MoveToTrash(path);
-            if (result.Success)
-                deleted++;
-            else
-            {
-                failed++;
-                _ = Console.Error.WriteLineAsync($"Error deleting '{path}': {result.ErrorMessage}");
-            }
-
-            progress.Report(new DeleteProgress(i + 1, paths.Length, Path.GetFileName(path), deleted, failed));
-
-            UiUtils.Delay(512);
-        }
-
-        return new KeepResult(deleted, failed);
     }
 
     private ScrolledWindow CreateOptionsList(DuplicateGroup group)
