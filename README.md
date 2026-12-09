@@ -3,6 +3,8 @@
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![Linux](https://img.shields.io/badge/OS-Linux-2E7D32?logo=linux)](https://www.kernel.org/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+![GitHub Release](https://img.shields.io/github/v/release/rafaelrgi/HiLandr)
+![Binary Size](https://img.shields.io/badge/binary-~2.4%20MB-blueviolet)
 
 > A native Linux duplicate file finder with only 2.4MB that groups candidates by size, verifies them with SHA-256 and moves the unwanted copies to the system Trash, packaged as a small GTK 4 application compiled to native executable file with C#/.NET 10 and Native AOT.
 
