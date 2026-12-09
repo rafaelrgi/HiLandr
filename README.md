@@ -96,8 +96,6 @@ Ui/
 
 ## Getting started
 
-# Getting started
-
 Download the latest Linux x64 AppImage from the [Releases](../../releases) page (no .NET SDK or build toolchain required), make it executable, and run it:
 
 ```bash
@@ -106,6 +104,10 @@ chmod +x ./HiLandr-x86_64.AppImage
 ```
 
 Replace `HiLandr` with the filename actually shipped in the repository. Then pick a folder, press **GO**, and click a result row to choose which copy to keep.
+
+
+### System Requirements (AppImage)
+To keep the AppImage lightweight (~2.3 MB), **GTK 4** is not bundled inside the package and must be installed on your system (`libgtk-4-1` on Debian/Ubuntu or `gtk4` on Fedora/Arch), along with `glibc` 2.34+.
 
 ### Prerequisites
 
