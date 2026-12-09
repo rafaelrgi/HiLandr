@@ -7,20 +7,20 @@ namespace HiLandr.Core.Services;
 /// </summary>
 /// <param name="CurrentFolder">Folder being processed in the current step.</param>
 /// <param name="Step">Scan phase: 1 groups files by size, 2 compares SHA-256 hashes.</param>
-/// <param name="ScannedFiles">Number of files whose size has been read.</param>
-/// <param name="TotalFilesEstimate">Total number of files discovered under the root folder.</param>
+/// <param name="ProcessedFiles">Number of files processed in the current step.</param>
+/// <param name="TotalFiles">Total number of files in the current step.</param>
 /// <param name="DupsFound">Number of duplicate files detected so far.</param>
 public sealed record ScanProgress(
     string CurrentFolder,
     int Step,
-    int ScannedFiles,
-    int TotalFilesEstimate,
+    int ProcessedFiles,
+    int TotalFiles,
     int DupsFound);
 
 /// <summary>
 /// Finds duplicate files by grouping them by size and then comparing SHA-256 hashes.
 /// </summary>
-public abstract class DuplicateScannerService
+public static class DuplicateScannerService
 {
     /// <summary>
     /// Scans <paramref name="rootFolder"/> recursively and returns the duplicate groups found.
@@ -67,7 +67,7 @@ public abstract class DuplicateScannerService
         var total = allFiles.Count;
         var scanned = 0;
 
-        // Group by size - fast filter
+        // Step 1: group by size (fast filter).
         var bySize = new Dictionary<long, List<string>>();
         foreach (var file in allFiles)
         {
@@ -97,7 +97,7 @@ public abstract class DuplicateScannerService
                 progress?.Report(new ScanProgress(
                     Path.GetDirectoryName(file) ?? rootFolder,
                     1,
-                    scanned / 2, // progress completes only when the 2nd step finishes
+                    scanned,
                     total,
                     0));
             }
@@ -105,25 +105,21 @@ public abstract class DuplicateScannerService
             Utils.Delay(512);
         }
 
-        // Calc SHA-256 only where dups found
-        var groups = new List<DuplicateGroup>();
+        // Step 2: hash only candidates with same size.
+        var candidateGroups = bySize.Where(kv => kv.Value.Count > 1).ToList();
+        var hashTotal = candidateGroups.Sum(kv => kv.Value.Count);
+        var hashed = 0;
         var dupsCount = 0;
+        var groups = new List<DuplicateGroup>();
 
-        foreach (var (size, candidates) in bySize)
+        if (hashTotal == 0)
         {
-            if (scanned % 7 == 0 || scanned == total)
-            {
-                progress?.Report(new ScanProgress(
-                    Path.GetDirectoryName(candidates[0]) ?? "Comparing files...",
-                    2,
-                    scanned / 2, // progress completes only when the 2nd step finishes
-                    total,
-                    0));
-            }
-            scanned++;
+            progress?.Report(new ScanProgress(rootFolder, 2, 0, 0, 0));
+        }
 
-            if (candidates.Count < 2)
-                continue;
+        foreach (var (size, candidates) in candidateGroups)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
 
             var byHash = new Dictionary<string, List<string>>();
             foreach (var path in candidates)
@@ -146,24 +142,28 @@ public abstract class DuplicateScannerService
                 catch (IOException)
                 {
                 }
-            }
 
-            foreach (var (hash, dupFiles) in byHash)
-            {
-                if (dupFiles.Count > 1)
+                hashed++;
+                if (hashed % 7 == 0 || hashed == hashTotal)
                 {
-                    dupsCount += dupFiles.Count - 1;
-                    var group = new DuplicateGroup(hash, size, dupFiles);
-                    groups.Add(group);
                     progress?.Report(new ScanProgress(
-                        Path.GetDirectoryName(group.Files[0]) ?? rootFolder,
+                        Path.GetDirectoryName(path) ?? rootFolder,
                         2,
-                        scanned,
-                        total,
+                        hashed,
+                        hashTotal,
                         dupsCount));
                 }
 
                 Utils.Delay(512);
+            }
+
+            foreach (var (hash, dupFiles) in byHash)
+            {
+                if (dupFiles.Count <= 1)
+                    continue;
+
+                dupsCount += dupFiles.Count - 1;
+                groups.Add(new DuplicateGroup(hash, size, dupFiles));
             }
         }
 
@@ -171,9 +171,10 @@ public abstract class DuplicateScannerService
             [.. groups.OrderByDescending(g => g.SizeBytes)]);
     }
 
-    private static Result<IReadOnlyList<DuplicateGroup>> ScanFailure(Exception ex, string fallback) =>
-        Result<IReadOnlyList<DuplicateGroup>>.Fail(
-            string.IsNullOrWhiteSpace(ex.Message) ? fallback : ex.Message);
+    private static Result<IReadOnlyList<DuplicateGroup>> ScanFailure(Exception ex, string fallback)
+    {
+        return Result<IReadOnlyList<DuplicateGroup>>.Fail(string.IsNullOrWhiteSpace(ex.Message) ? fallback : ex.Message);
+    }
 
     private static string ComputeSha256(string path, CancellationToken cancellationToken)
     {

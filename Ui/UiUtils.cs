@@ -69,11 +69,13 @@ public static class UiUtils
     public static void InstallScrollbarSliderWorkaround()
     {
         var provider = CssProvider.New();
-        provider.LoadFromString(
+        provider.LoadFromString
+        (
             """
             scrollbar.vertical slider { min-width: 8px; }
             scrollbar.horizontal slider { min-height: 8px; }
-            """);
+            """
+        );
 
         // 600 is GTK_STYLE_PROVIDER_PRIORITY_APPLICATION: overrides the theme, keeps user CSS on top.
         StyleContext.AddProviderForDisplay(Gdk.Display.GetDefault()!, provider, 600);

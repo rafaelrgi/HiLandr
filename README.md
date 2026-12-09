@@ -2,7 +2,7 @@
 
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![Linux](https://img.shields.io/badge/OS-Linux-2E7D32?logo=linux)](https://www.kernel.org/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 > A native Linux duplicate file finder that groups candidates by size, verifies them with SHA-256 and moves the unwanted copies to the system Trash, packaged as a small GTK 4 application compiled to native executable file with C#/.NET 10 and Native AOT.
 
@@ -47,6 +47,7 @@ Duplicate files waste disk space and make it easy to edit the wrong copy. HiLand
 - **Native GTK 4 UI via GirCore:** Uses **GirCore (`GirCore.Gtk-4.0`)** to render native GTK 4 widgets and system folder dialogs.
 - **Single-Window Stack Flow:** Smoothly transitions across *Select Folder*, *Scanning*, and *Results* states inside a single window using `Gtk.Stack`.
 - **Safe Cleanup via System Trash:** Moves unwanted duplicates to the desktop Trash via **GIO** rather than deleting files outright.
+- **Per-Group or Bulk Cleanup:** Resolve one group at a time or use **Kill'em All** to trash duplicates across all groups (keeping one copy per group), with progress and cancellation.
 - **Clean, Modular Layout:** Separates pure scanning/trash services (`Core/`) from GTK 4 windows, components, and dialogs (`Ui/`).
 
 ## How it works
@@ -55,29 +56,40 @@ Duplicate files waste disk space and make it easy to edit the wrong copy. HiLand
 2. **Group by size** - files with different sizes cannot be duplicates. Progress is reported while sizes are read.
 3. **Hash candidates** - SHA-256 is computed only for files that share a size with at least one other file. Cancellation is checked between files and while reading each block, so large files can be interrupted.
 4. **Build groups** - `DuplicateGroup` copies and sorts each set of paths shallowest first; index 0 is the suggested copy to keep.
-5. **Trash, don't delete** - the selected duplicates are moved to the desktop Trash through GIO, so they can be restored.
-6. **Stay responsive** - scanning and deletion run on background tasks; progress and results are marshaled back to the GTK UI thread, with guards that discard callbacks from cancelled runs.
+5. **Trash, don't delete** - selected duplicates are moved to the desktop Trash through GIO, so they can be restored. You can resolve a single group or use **Kill'em All** to process every group (keeping one copy per group).
+6. **Stay responsive** - scanning and deletion run on background tasks with progress and cancellation; results are marshaled back to the GTK UI thread, with guards that discard callbacks from cancelled runs.
 
 ## Architecture
 
 ```text
-Program.cs                  GTK application setup; reuses a single MainWindow
+Program.cs                      GTK app setup; reuses a single MainWindow
 Core/
-  Result<T>                 Success/failure value used across service boundaries
-  DuplicateGroup            Validated group; paths sorted by the constructor
-  FileUtils                 SI byte-size formatting with invariant culture
+  Result<T>                     Success/failure value used across service boundaries
+  DuplicateGroup                Validated group; paths sorted shallowest-first
+  FileUtils                     SI byte-size formatting (invariant culture)
+  Utils                         Conditional debug delay
   Services/
-    DuplicateScannerService Size grouping + SHA-256 comparison
-    TrashService            GIO Trash wrapper
+    DuplicateScannerService     Size grouping + SHA-256 comparison
+    DuplicateResolutionService  Validate keep selection and move others to Trash
+    TotalsService               Accumulates deleted files / bytes saved
+    TrashService                GIO Trash wrapper
 Ui/
-  UiUtils.cs                Cancel button and Escape shortcut helpers
-  Windows/MainWindow        Select -> Scanning -> Results via Gtk.Stack
+  UiConstants.cs                Shared layout values
+  UiUtils.cs                    Cancel/Escape helpers + scrollbar workaround
+  Controllers/
+    ScanController              Runs scan on background task; UI-thread callbacks
+  Windows/
+    MainWindow                  Select -> Scanning -> Results via Gtk.Stack
   Components/
-    ProgressBox             Reusable progress view with a hidden-until-subscribed Cancel
-    DuplicateGroupRow       List row for one duplicate group
+    SelectFolderView            Folder picker and scan trigger
+    ProgressBox                 Reusable progress view with cancel support
+    DuplicateGroupRow           List row for one duplicate group
+    ResultsView                 Results list, per-group resolve, and "Kill'em All"
   Dialogs/
-    KeepFileDialog          Choose the copy to keep; trash the rest
-    MessageBox              Simple modal alert
+    ProgressOperationDialog     Base modal dialog for cancellable progress operations
+    KeepFileDialog              Choose the copy to keep; trash the rest
+    KillAllDialog               Trash duplicates across all groups with progress
+    MessageBox                  Modal alert/confirmation dialogs
 ```
 
 `Result<T>` and `CancellationToken` flow through the boundaries: services never touch GTK widgets, and UI code never performs file I/O directly.
@@ -129,6 +141,7 @@ dotnet publish -c Release -r linux-x64
 - **GIO Trash instead of `File.Delete`** - cleanup is recoverable through the desktop's own Trash.
 - **`Result<T>` for expected failures** - invalid folders, failed trash operations and validation errors travel back as values; exceptions are reserved for cancellation and unexpected errors.
 - **Cancellation end-to-end** - one `CancellationTokenSource` per run, cancelled on user request or when a newer run starts. Stale callbacks are discarded before touching the UI.
+- **Background work with progress** - scanning and deletion (single group or "Kill'em All") run off the UI thread, report progress, and can be cancelled.
 - **UI-thread marshaling** - `Progress<T>` captures the GTK synchronization context; `GLib.Functions.IdleAdd` handles cross-thread updates and logs exceptions instead of letting them escape into the main loop.
 
 ## Limitations

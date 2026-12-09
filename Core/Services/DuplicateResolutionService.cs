@@ -46,16 +46,18 @@ public static class DuplicateResolutionService
                 return new KeepResult(deleted, failed);
 
             var path = targets[i];
-            if (!File.Exists(path))
-                continue;
-
-            var result = TrashService.MoveToTrash(path);
-            if (result.Success)
-                deleted++;
-            else
+            if (File.Exists(path))
             {
-                failed++;
-                _ = Console.Error.WriteLineAsync($"Error deleting '{path}': {result.ErrorMessage}");
+                var result = TrashService.MoveToTrash(path);
+                if (result.Success)
+                {
+                    deleted++;
+                }
+                else
+                {
+                    failed++;
+                    _ = Console.Error.WriteLineAsync($"Error deleting '{path}': {result.ErrorMessage}");
+                }
             }
 
             progress?.Report(new DeleteProgress(i + 1, targets.Length, Path.GetFileName(path), deleted, failed));

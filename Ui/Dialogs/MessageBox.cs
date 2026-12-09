@@ -3,11 +3,12 @@ using Gtk;
 namespace HiLandr.Ui.Dialogs;
 
 /// <summary>
-/// Modal message dialogs (alert and confirmation). Open instances are held by this class
-/// so they are not collected after being presented.
+/// Modal message dialogs (alert and confirmation).
 /// </summary>
 public static class MessageBox
 {
+    private static bool _cssApplied;
+
     /// <summary>
     /// Shows a simple modal alert with a single OK button.
     /// Fire-and-forget: this method is not async and does not block or await the user's
@@ -39,14 +40,14 @@ public static class MessageBox
     {
         try
         {
-        ApplyCss();
+            ApplyCss();
 
-        var dialog = new AlertDialog();
-        dialog.Message = title;
-        dialog.SetDetail(message);
-        dialog.SetButtons(["OK"]);
-        dialog.Modal = true;
-        await dialog.ChooseAsync(parent);
+            var dialog = new AlertDialog();
+            dialog.Message = title;
+            dialog.SetDetail(message);
+            dialog.SetButtons(["OK"]);
+            dialog.Modal = true;
+            await dialog.ChooseAsync(parent);
         }
         catch (Exception e)
         {
@@ -76,16 +77,20 @@ public static class MessageBox
         try
         {
             var result = await dialog.ChooseAsync(parent);
-            return result == 1 ? true : false;
+            return result == 1;
         }
         catch (Exception ex)
         {
+            Console.Error.WriteLine(ex);
             return false;
         }
     }
 
     private static void ApplyCss()
     {
+        if (_cssApplied)
+            return;
+
         var cssProvider = Gtk.CssProvider.New();
         cssProvider.LoadFromString("""
                                        window.dialog button {
@@ -100,5 +105,7 @@ public static class MessageBox
             cssProvider,
             Gtk.Constants.STYLE_PROVIDER_PRIORITY_APPLICATION
         );
+
+        _cssApplied = true;
     }
 }

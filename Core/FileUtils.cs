@@ -17,23 +17,23 @@ public static class FileUtils
     {
         if (bytes < 0) return "0 B";
 
-        double value = bytes;
         string[] units = ["B", "KB", "MB", "GB", "TB"];
-        var i = 0;
+        double value = bytes;
+        var unit = 0;
 
-        while (value >= 1000 && i < units.Length - 1)
+        while (value >= 1000 && unit < units.Length - 1)
         {
             value /= 1000;
-            i++;
+            unit++;
         }
         value = Math.Round(value, 2);
-        if (value >= 1000 && i < units.Length - 1)
+        if (value >= 1000 && unit < units.Length - 1)  // 999.996 KB -> "1 MB"
         {
             value /= 1000;
-            i++;
+            unit++;
         }
 
-        return string.Create(CultureInfo.InvariantCulture, $"{value:0.##} {units[i]}");
+        return string.Create(CultureInfo.InvariantCulture, $"{value:0.##} {units[unit]}");
     }
 
     /// <summary>

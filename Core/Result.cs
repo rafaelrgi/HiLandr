@@ -6,8 +6,10 @@ namespace HiLandr.Core;
 /// <typeparam name="T">Reference type of the value produced on success.</typeparam>
 public readonly record struct Result<T> where T : class
 {
-    private Result(T? value, bool success, string? errorMessage) =>
+    private Result(T? value, bool success, string? errorMessage)
+    {
         (Value, Success, ErrorMessage) = (value, success, errorMessage);
+    }
 
     /// <summary>
     /// The value produced by a successful operation; otherwise <see langword="null"/>.

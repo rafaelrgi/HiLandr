@@ -8,7 +8,7 @@ namespace HiLandr.Ui.Dialogs;
 /// <summary>
 /// Modal dialog that lets the user choose which duplicate copy to keep and trashes the others.
 /// </summary>
-public sealed class KeepFileDialog : Window
+public sealed class KeepFileDialog : ProgressDialog
 {
     public event Action<KeepResult>? Resolved;
 
@@ -16,16 +16,11 @@ public sealed class KeepFileDialog : Window
     private const string PageDeleting = "deleting";
 
     private readonly Stack _stack;
-    private readonly ProgressBox _progressBox;
     private readonly List<(string Path, CheckButton Option)> _checks = [];
-    private CancellationTokenSource? _deleteCts;
-    private bool _busy;
 
     public KeepFileDialog(Window parent, DuplicateGroup group)
+        : base(parent, "Select a file to keep", "Deleting duplicates...", "0 files deleted", registerEscShortcut: false)
     {
-        TransientFor = parent;
-        Modal = true;
-        Title = "Select a file to keep";
         SetDefaultSize(UiConstants.KeepDialogWidth, UiConstants.KeepDialogHeight);
 
         var root = CreateRootBox();
@@ -34,28 +29,15 @@ public sealed class KeepFileDialog : Window
         root.Append(CreateFooter());
         root.Append(CreateActionsBar());
 
-        _progressBox = new ProgressBox(this, "Deleting duplicates...", "0 files deleted", registerEscShortcut: false);
-        _progressBox.CancelRequested += CancelDelete;
-
         _stack = new Stack
         {
             TransitionType = StackTransitionType.Crossfade,
             TransitionDuration = 150
         };
         _stack.AddNamed(root, PageSelect);
-        _stack.AddNamed(_progressBox, PageDeleting);
+        _stack.AddNamed(ProgressBox, PageDeleting);
         _stack.VisibleChildName = PageSelect;
         SetChild(_stack);
-
-        // Treat the window close button like Cancel while deleting.
-        OnCloseRequest += (_, _) =>
-        {
-            if (!_busy)
-                return false;
-
-            CancelDelete();
-            return true; // keep the window alive; the deletion callback will close it
-        };
     }
 
     private Box CreateActionsBar()
@@ -86,9 +68,9 @@ public sealed class KeepFileDialog : Window
 
     private void CancelButtonOnClicked(Button sender, EventArgs args)
     {
-        if (_busy)
+        if (Busy)
         {
-            CancelDelete();
+            CancelOperation();
             return;
         }
 
@@ -106,11 +88,15 @@ public sealed class KeepFileDialog : Window
         Gio.Functions.AppInfoLaunchDefaultForUri(uri, context!);
     }
 
-    private void CancelDelete() => _deleteCts?.Cancel();
+    private string? GetSelectedPath()
+    {
+        return _checks.Find(c => c.Option.Active).Path;
+    }
 
-    private string? GetSelectedPath() => _checks.Find(c => c.Option.Active).Path;
-
-    private string[] GetAllPaths() => _checks.Select(c => c.Path).ToArray();
+    private string[] GetAllPaths()
+    {
+        return [.. _checks.Select(c => c.Path)];
+    }
 
     private async Task OnConfirm(Button confirmBtn)
     {
@@ -120,26 +106,23 @@ public sealed class KeepFileDialog : Window
         var validation = DuplicateResolutionService.ValidateKeepSelection(files, keepPath);
         if (!validation.Success)
         {
-            MessageBox.Alert(this, "Invalid selection", validation.ErrorMessage ?? "Invalid selection.");
+            await MessageBox.AlertAsync(this, "Invalid selection", validation.ErrorMessage ?? "Invalid selection.");
             return;
         }
 
         var deletionStarted = false;
         try
         {
-            _busy = true;
             deletionStarted = true;
+            var ct = BeginOperation();
             confirmBtn.Sensitive = false;
 
-            _deleteCts = new CancellationTokenSource();
-            var cts = _deleteCts;
-
-            _progressBox.Reset("Deleting duplicates...", "0 files deleted");
+            ProgressBox.Reset("Deleting duplicates...", "0 files deleted");
             _stack.VisibleChildName = PageDeleting;
 
             var reporter = new Progress<DeleteProgress>(p =>
             {
-                _progressBox.Update(
+                ProgressBox.Update(
                     p.Total > 0 ? (double)p.Step / p.Total : 0,
                     $"Deleting duplicates... [Step {p.Step}/{p.Total}]",
                     $"{p.FileName}\nDeleted: {p.Deleted} \t Failed: {p.Failed}");
@@ -147,8 +130,11 @@ public sealed class KeepFileDialog : Window
 
             var result = await Task.Run
             (
-                () => DuplicateResolutionService.DeleteOthers(files, validation.Value!, reporter, cts.Token), cts.Token
+                () => DuplicateResolutionService.DeleteOthers(files, validation.Value!, reporter, ct), ct
             );
+
+            if (ct.IsCancellationRequested)
+                return;
 
             try
             {
@@ -171,10 +157,7 @@ public sealed class KeepFileDialog : Window
         {
             if (deletionStarted)
             {
-                _progressBox.Finish();
-                _deleteCts?.Dispose();
-                _deleteCts = null;
-                _busy = false;
+                EndOperation();
                 confirmBtn.Sensitive = true;
                 _stack.VisibleChildName = PageSelect;
                 Close();
