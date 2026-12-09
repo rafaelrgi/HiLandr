@@ -4,7 +4,7 @@ using HiLandr.Ui.Windows;
 using ApplicationFlags = Gio.ApplicationFlags;
 
 var app = Application.New("org.rgi.hilandr", ApplicationFlags.FlagsNone);
-Gtk.Window.SetDefaultIconName("yast-kernel"); // TODO: set app icon
+Gtk.Window.SetDefaultIconName("org.rgi.hilandr");
 
 MainWindow? window = null;
 

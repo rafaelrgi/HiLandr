@@ -10,27 +10,27 @@
 
 <p align="center">
 
-<a href="./Docs/screenshots/01.jpg">
-    <img src="./Docs/screenshots/01.jpg" alt="HiLandr screenshot" width="400" />
+<a href="./Assets/screenshots/01.jpg">
+    <img src="./Assets/screenshots/01.jpg" alt="HiLandr screenshot" width="400" />
 </a>
-<a href="./Docs/screenshots/03.jpg">
-    <img src="./Docs/screenshots/03.jpg" alt="HiLandr screenshot" width="400" />
+<a href="./Assets/screenshots/03.jpg">
+    <img src="./Assets/screenshots/03.jpg" alt="HiLandr screenshot" width="400" />
 </a>
 
 <br>
 
-<a href="./Docs/screenshots/02.jpg">
-    <img src="./Docs/screenshots/02.jpg" alt="HiLandr screenshot" width="400" />
+<a href="./Assets/screenshots/02.jpg">
+    <img src="./Assets/screenshots/02.jpg" alt="HiLandr screenshot" width="400" />
 </a>
 
 
 <br>
 
-<a href="./Docs/screenshots/04.jpg">
-    <img src="./Docs/screenshots/04.jpg" alt="HiLandr screenshot" width="400" />
+<a href="./Assets/screenshots/04.jpg">
+    <img src="./Assets/screenshots/04.jpg" alt="HiLandr screenshot" width="400" />
 </a>
-<a href="./Docs/screenshots/05.jpg">
-    <img src="./Docs/screenshots/05.jpg" alt="HiLandr screenshot" width="400" />
+<a href="./Assets/screenshots/05.jpg">
+    <img src="./Assets/screenshots/05.jpg" alt="HiLandr screenshot" width="400" />
 </a>
 
 </p>
@@ -96,11 +96,13 @@ Ui/
 
 ## Getting started
 
-A prebuilt Linux x64 binary is included in the repository, so no SDK or toolchain is needed to try the app. Make it executable and run it:
+# Getting started
+
+Download the latest Linux x64 AppImage from the [Releases](../../releases) page (no .NET SDK or build toolchain required), make it executable, and run it:
 
 ```bash
-chmod +x ./HiLandr
-./HiLandr
+chmod +x ./HiLandr-x86_64.AppImage
+./HiLandr-x86_64.AppImage
 ```
 
 Replace `HiLandr` with the filename actually shipped in the repository. Then pick a folder, press **GO**, and click a result row to choose which copy to keep.
