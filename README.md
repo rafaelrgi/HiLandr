@@ -4,7 +4,7 @@
 [![Linux](https://img.shields.io/badge/OS-Linux-2E7D32?logo=linux)](https://www.kernel.org/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
-> A native Linux duplicate file finder that groups candidates by size, verifies them with SHA-256 and moves the unwanted copies to the system Trash, packaged as a small GTK 4 application compiled to native executable file with C#/.NET 10 and Native AOT.
+> A native Linux duplicate file finder with only 2.4MB that groups candidates by size, verifies them with SHA-256 and moves the unwanted copies to the system Trash, packaged as a small GTK 4 application compiled to native executable file with C#/.NET 10 and Native AOT.
 
 <br>
 

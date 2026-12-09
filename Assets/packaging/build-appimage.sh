@@ -24,7 +24,13 @@ cp "$BIN_SRC" "$APPDIR/usr/bin/HiLandr"
 chmod +x "$APPDIR/usr/bin/HiLandr"
 
 cp "$ICON_SRC" "$APPDIR/usr/share/icons/hicolor/256x256/apps/${APP_ID}.png"
-ln -sf "usr/share/icons/hicolor/256x256/apps/${APP_ID}.png" "$APPDIR/${APP_ID}.png"
+# ln -sf "usr/share/icons/hicolor/256x256/apps/${APP_ID}.png" "$APPDIR/${APP_ID}.png"
+cp "$REPO_ROOT/Assets/icons/HiLandr.png" "$APPDIR/org.rgi.hilandr.png"
+cp -f "$REPO_ROOT/Assets/icons/HiLandr.png" "$APPDIR/org.rgi.hilandr.png"
+cp -f "$REPO_ROOT/Assets/icons/HiLandr.png" "$APPDIR/.DirIcon"
+
+mkdir -p "$APPDIR/usr/share/metainfo"
+cp "$REPO_ROOT/Assets/packaging/org.rgi.hilandr.appdata.xml" "$APPDIR/usr/share/metainfo/"
 
 DESKTOP_FILE="${APPDIR}/usr/share/applications/${APP_ID}.desktop"
 cat <<EOF > "$DESKTOP_FILE"
@@ -35,7 +41,7 @@ Comment=Native Linux duplicate file finder
 Exec=HiLandr
 Icon=${APP_ID}
 Terminal=false
-Categories=Utility;System;
+Categories=Utility;FileTools;
 StartupWMClass=${APP_ID}
 EOF
 
