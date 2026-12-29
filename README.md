@@ -1,4 +1,4 @@
-# HiLandr - *There can be only one*
+# <img src="./Assets/icons/HiLandr.png" alt="HiLandr icon" width="28" /> HiLandr - *There can be only one*
 
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![Linux](https://img.shields.io/badge/OS-Linux-2E7D32?logo=linux)](https://www.kernel.org/)
